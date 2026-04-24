@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Transactional Analysis — Dominant Pattern Assessment</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #ffffff;
+    font-family: 'Georgia', 'Times New Roman', serif;
+    color: #111;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 48px 16px;
+  }
+
+  .wrap { width: 100%; max-width: 660px; }
+
+  /* ── BADGE ── */
+  .badge {
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: #999;
+    text-transform: uppercase;
+    margin-bottom: 18px;
+  }
+
+  /* ── SCREENS ── */
+  .screen { display: none; }
+  .screen.active { display: block; }
+
+  /* ── INTRO ── */
+  #intro { text-align: center; }
+  #intro h1 {
+    font-size: clamp(30px, 6vw, 48px);
+    font-weight: 400;
+    line-height: 1.15;
+    margin-bottom: 18px;
+    color: #111;
+  }
+  #intro p {
+    font-size: 16px;
+    color: #444;
+    line-height: 1.8;
+    margin-bottom: 36px;
+  }
+  .state-row {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-bottom: 40px;
+  }
+  .state-chip {
+    flex: 1 1 160px;
+    border-radius: 8px;
+    border: 1.5px solid;
+    padding: 16px 14px;
+    text-align: left;
+  }
+  .state-icon { font-size: 22px; display: block; margin-bottom: 6px; }
+  .state-name { font-size: 14px; font-weight: 700; letter-spacing: 1px; display: block; margin-bottom: 6px; }
+  .state-tag { font-size: 12px; color: #555; line-height: 1.5; display: block; }
+
+  .chip-p  { background: #e8f0f8; border-color: #2d5f8a; }
+  .chip-p .state-icon, .chip-p .state-name { color: #1a3a5c; }
+  .chip-a  { background: #e8f5ec; border-color: #2d7a4a; }
+  .chip-a .state-icon, .chip-a .state-name { color: #1a4a2e; }
+  .chip-c  { background: #f5e8e8; border-color: #8a2d2d; }
+  .chip-c .state-icon, .chip-c .state-name { color: #4a1a1a; }
+
+  /* ── QUIZ ── */
+  .quiz-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  .section-tag { font-family: 'Courier New', monospace; font-size: 13px; color: #555; }
+  .counter     { font-family: 'Courier New', monospace; font-size: 13px; color: #999; }
+
+  .progress-track {
+    height: 3px;
+    background: #e8e8e8;
+    border-radius: 2px;
+    margin-bottom: 32px;
+  }
+  .progress-fill {
+    height: 100%;
+    background: #111;
+    border-radius: 2px;
+    transition: width .35s ease;
+    width: 0%;
+  }
+
+  .scenario-box {
+    background: #f7f7f5;
+    border-left: 4px solid #111;
+    border-radius: 0 8px 8px 0;
+    padding: 20px 24px;
+    margin-bottom: 28px;
+  }
+  .scenario-label {
+    font-family: 'Courier New', monospace;
+    font-size: 10px;
+    letter-spacing: 2.5px;
+    color: #999;
+    margin-bottom: 10px;
+  }
+  .scenario-text { font-size: 16px; color: #1a1a1a; line-height: 1.75; }
+
+  .options-label {
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+    color: #888;
+    letter-spacing: 1px;
+    margin-bottom: 14px;
+  }
+
+  .options { display: flex; flex-direction: column; gap: 10px; margin-bottom: 28px; }
+
+  .option {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    background: #fff;
+    border: 1.5px solid #ddd;
+    border-radius: 8px;
+    padding: 16px 18px;
+    cursor: pointer;
+    text-align: left;
+    width: 100%;
+    transition: border-color .15s, background .15s;
+    font-family: inherit;
+  }
+  .option:hover { border-color: #aaa; background: #fafafa; }
+  .option.selected { background: #f0f0eb; border-color: #111; }
+
+  .option-letter {
+    font-family: 'Courier New', monospace;
+    font-size: 13px;
+    font-weight: 700;
+    color: #999;
+    min-width: 18px;
+    padding-top: 2px;
+    flex-shrink: 0;
+  }
+  .option.selected .option-letter { color: #111; }
+  .option-text { font-size: 15px; color: #222; line-height: 1.65; }
+
+  /* ── BUTTONS ── */
+  .btn-primary {
+    background: #111;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 16px 36px;
+    font-size: 15px;
+    letter-spacing: 1px;
+    cursor: pointer;
+    font-family: 'Courier New', monospace;
+    transition: opacity .2s;
+  }
+  .btn-full { width: 100%; }
+  .btn-primary:disabled { opacity: .3; cursor: not-allowed; }
+  .btn-center { display: flex; justify-content: center; }
+
+  /* ── RESULTS ── */
+  #results h1 {
+    font-size: clamp(28px, 5vw, 42px);
+    font-weight: 400;
+    margin-bottom: 28px;
+  }
+
+  .result-card {
+    border: 2px solid;
+    border-radius: 12px;
+    padding: 26px 28px 22px;
+    margin-bottom: 18px;
+  }
+  .result-card-label {
+    font-family: 'Courier New', monospace;
+    font-size: 10px;
+    letter-spacing: 2.5px;
+    color: #999;
+    margin-bottom: 8px;
+  }
+  .result-big { font-size: 26px; font-weight: 700; letter-spacing: 1px; margin-bottom: 20px; }
+  .result-detail { font-size: 14px; line-height: 1.8; color: #333; }
+
+  .bar-group { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+  .bar-row { display: flex; align-items: center; gap: 10px; }
+  .bar-lbl {
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+    font-weight: 700;
+    width: 16px;
+  }
+  .bar-track {
+    flex: 1;
+    height: 8px;
+    background: rgba(0,0,0,.08);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .bar-fill { height: 100%; border-radius: 4px; transition: width .6s ease; width: 0%; }
+  .bar-num {
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+    color: #888;
+    width: 36px;
+    text-align: right;
+  }
+
+  .split-row { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+  .split-card {
+    flex: 1 1 240px;
+    border: 1.5px solid;
+    border-radius: 10px;
+    padding: 20px;
+  }
+  .split-title {
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    color: #888;
+    margin-bottom: 8px;
+  }
+  .split-big { font-size: 18px; font-weight: 700; margin-bottom: 14px; }
+
+  /* colour variants */
+  .col-p { color: #1a3a5c; }
+  .col-a { color: #1a4a2e; }
+  .col-c { color: #4a1a1a; }
+  .bg-p  { background: #e8f0f8; border-color: #2d5f8a !important; }
+  .bg-a  { background: #e8f5ec; border-color: #2d7a4a !important; }
+  .bg-c  { background: #f5e8e8; border-color: #8a2d2d !important; }
+  .fill-p { background: #1a3a5c; }
+  .fill-a { background: #1a4a2e; }
+  .fill-c { background: #4a1a1a; }
+
+  .note-box {
+    background: #f7f7f5;
+    border-radius: 8px;
+    padding: 20px 22px;
+    font-size: 14px;
+    color: #444;
+    line-height: 1.8;
+    margin-bottom: 28px;
+  }
+
+  @media (max-width: 480px) {
+    body { padding: 28px 12px; }
+    .split-row { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ══════════════════ INTRO ══════════════════ -->
+  <div id="intro" class="screen active">
+    <div class="badge">Transactional Analysis</div>
+    <h1>What Is Your<br>Dominant Transaction?</h1>
+    <p>
+      Based on Eric Berne's P-A-C model from <em>I'm OK — You're OK</em>.<br>
+      20 real-life scenarios — 10 personal, 10 professional.<br>
+      Choose the response that feels most like <em>you</em>, not the one that seems most correct.
+    </p>
+    <div class="state-row">
+      <div class="state-chip chip-p">
+        <span class="state-icon">◈</span>
+        <span class="state-name">Parent</span>
+        <span class="state-tag">Controlling, protective, or judgmental — often bypasses dialogue</span>
+      </div>
+      <div class="state-chip chip-a">
+        <span class="state-icon">◉</span>
+        <span class="state-name">Adult</span>
+        <span class="state-tag">Rational, present, and responsive — the clearest communicator</span>
+      </div>
+      <div class="state-chip chip-c">
+        <span class="state-icon">◎</span>
+        <span class="state-name">Child</span>
+        <span class="state-tag">Reactive, compliant, or rebellious — driven by old emotional scripts</span>
+      </div>
+    </div>
+    <div class="btn-center">
+      <button class="btn-primary" onclick="startQuiz()">Begin Assessment →</button>
+    </div>
+  </div>
+
+  <!-- ══════════════════ QUIZ ══════════════════ -->
+  <div id="quiz" class="screen">
+    <div class="quiz-header">
+      <span class="section-tag" id="sectionTag"></span>
+      <span class="counter" id="counterLabel"></span>
+    </div>
+    <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="scenario-box">
+      <div class="scenario-label">SCENARIO</div>
+      <p class="scenario-text" id="scenarioText"></p>
+    </div>
+    <div class="options-label">How do you most naturally respond?</div>
+    <div class="options" id="optionsContainer"></div>
+    <button class="btn-primary btn-full" id="nextBtn" onclick="handleNext()" disabled>Next →</button>
+  </div>
+
+  <!-- ══════════════════ RESULTS ══════════════════ -->
+  <div id="results" class="screen">
+    <div class="badge">Your Results</div>
+    <h1>Transaction Profile</h1>
+
+    <!-- Overall -->
+    <div class="result-card" id="overallCard">
+      <div class="result-card-label">OVERALL DOMINANT PATTERN</div>
+      <div class="result-big" id="overallBig"></div>
+      <div class="bar-group" id="overallBars"></div>
+      <p class="result-detail" id="overallDetail"></p>
+    </div>
+
+    <!-- Split -->
+    <div class="split-row">
+      <div class="split-card" id="personalCard">
+        <div class="split-title">IN YOUR PERSONAL LIFE</div>
+        <div class="split-big" id="personalBig"></div>
+        <div class="bar-group" id="personalBars"></div>
+      </div>
+      <div class="split-card" id="proCard">
+        <div class="split-title">IN YOUR PROFESSIONAL LIFE</div>
+        <div class="split-big" id="proBig"></div>
+        <div class="bar-group" id="proBars"></div>
+      </div>
+    </div>
+
+    <div class="note-box">
+      <strong>Remember:</strong> No ego state is inherently good or bad.
+      The goal is <em>awareness</em> — catching which state is activated before you respond,
+      and choosing deliberately. The Adult keeps transactions clean. The Parent brings structure.
+      The Child brings energy and creativity. All three have their place.
+    </div>
+
+    <div class="btn-center">
+      <button class="btn-primary" onclick="resetQuiz()">Retake Assessment</button>
+    </div>
+  </div>
+
+</div><!-- /wrap -->
+
+<script>
+const QUESTIONS = [
+  // ── PERSONAL ────────────────────────────────────────────────────────────
+  {
+    section:"personal",
+    scenario:"Your partner comes home visibly drained after a brutal day at work. They drop their bag and say nothing.",
+    responses:[
+      {label:"A", text:"You seem really stressed. Do you want to talk, or do you need some quiet time first?"},
+      {label:"P", text:"Sit down. I will make tea. You really need to stop letting work affect you this way."},
+      {label:"C", text:"Great. I had plans for tonight and now the whole mood is ruined."}
+    ]
+  },
+  {
+    section:"personal",
+    scenario:"Your partner forgot your anniversary. You find out only when you bring it up at dinner.",
+    responses:[
+      {label:"P", text:"This is exactly what I keep saying. You never pay attention to what matters."},
+      {label:"A", text:"I felt hurt that you forgot. Can we talk about it and plan something together now?"},
+      {label:"C", text:"Fine. It does not matter anyway. (You say nothing more and sulk for two days.)"}
+    ]
+  },
+  {
+    section:"personal",
+    scenario:"Your partner makes a significant purchase without telling you first. You find the receipt.",
+    responses:[
+      {label:"C", text:"If you can spend without asking, so can I. Two can play that game."},
+      {label:"P", text:"You always do this. Financial decisions are made together in this relationship. Period."},
+      {label:"A", text:"I was surprised by this. I would like us to agree on a threshold before big purchases. What do you think?"}
+    ]
+  },
+  {
+    section:"personal",
+    scenario:"Your partner proposes an ambitious idea that you privately find unrealistic.",
+    responses:[
+      {label:"A", text:"I see some challenges. Can we walk through the details together to see what would make it work?"},
+      {label:"C", text:"Sure, whatever you think. You will figure it out on your own anyway."},
+      {label:"P", text:"That is not realistic at all. Have you actually thought this through?"}
+    ]
+  },
+  {
+    section:"personal",
+    scenario:"A heated argument. Your partner says: 'You never listen to me.'",
+    responses:[
+      {label:"P", text:"I listen plenty. You are the one who never explains yourself clearly."},
+      {label:"C", text:"Fine. Talk. I am listening. (Arms crossed, eyes elsewhere.)"},
+      {label:"A", text:"That matters to me. When do you feel most unheard? I genuinely want to understand."}
+    ]
+  },
+  {
+    section:"personal",
+    scenario:"Your partner is sick in bed and the house needs managing. They look at you helplessly.",
+    responses:[
+      {label:"A", text:"What do you need most right now? Tell me and I will handle everything else."},
+      {label:"C", text:"You always get sick at the worst possible times."},
+      {label:"P", text:"Do not worry about anything. I will take care of it all. You just rest."}
+    ]
+  },
+  {
+    section:"personal",
+    scenario:"Your partner criticizes how you handled a conflict with your own family.",
+    responses:[
+      {label:"C", text:"Nothing I ever do is good enough for you, is it?"},
+      {label:"A", text:"You may have a point. What would you have done differently? I am open to hearing it."},
+      {label:"P", text:"My family, my call. You do not get to dictate how I manage that."}
+    ]
+  },
+  {
+    section:"personal",
+    scenario:"Your partner wants to spend a whole weekend with friends — without you.",
+    responses:[
+      {label:"P", text:"Just make sure you are back at a reasonable hour. You have responsibilities here."},
+      {label:"A", text:"That sounds good. Let us coordinate schedules so we both get what we need."},
+      {label:"C", text:"I guess I am just not enough company for you anymore."}
+    ]
+  },
+  {
+    section:"personal",
+    scenario:"Vacation planning. You each want something completely different. Tension is rising.",
+    responses:[
+      {label:"C", text:"Fine. Whatever you want. We always end up doing what you want anyway."},
+      {label:"P", text:"I already researched everything. This is the best option. Trust me."},
+      {label:"A", text:"We both have different needs here. Let us each name what matters most and find something that works for both."}
+    ]
+  },
+  {
+    section:"personal",
+    scenario:"Your partner opens up about a deep personal insecurity they have been hiding for months.",
+    responses:[
+      {label:"P", text:"You should not feel that way. You have so much going for you. Count your blessings."},
+      {label:"C", text:"Oh no. Now I feel terrible about everything I said to you last month."},
+      {label:"A", text:"Thank you for trusting me with this. How long have you been carrying it?"}
+    ]
+  },
+  // ── PROFESSIONAL ────────────────────────────────────────────────────────
+  {
+    section:"professional",
+    scenario:"Your boss delivers sharp critical feedback about your work — in front of the entire team.",
+    responses:[
+      {label:"C", text:"You are humiliated. You say nothing but mentally replay it all evening."},
+      {label:"P", text:"With all due respect, this was not entirely my fault. Let me explain what happened."},
+      {label:"A", text:"Thank you for the feedback. Can we find time to go over the specifics so I can address them properly?"}
+    ]
+  },
+  {
+    section:"professional",
+    scenario:"A colleague presents your work in a meeting as if it were their own idea.",
+    responses:[
+      {label:"A", text:"I would like to add context here — that approach came from my research. I am happy to walk the team through it."},
+      {label:"P", text:"Actually, I developed that. Let me clarify that for the group right now."},
+      {label:"C", text:"You say nothing. You spend the rest of the day furious but frozen."}
+    ]
+  },
+  {
+    section:"professional",
+    scenario:"A team member has missed the last three deadlines with no explanation.",
+    responses:[
+      {label:"P", text:"This cannot keep happening. Missing deadlines on this team is simply unacceptable."},
+      {label:"C", text:"You stop waiting and just do their part yourself. It is easier."},
+      {label:"A", text:"I noticed a pattern with the deadlines. Is something blocking you? Let us figure out together how to fix this."}
+    ]
+  },
+  {
+    section:"professional",
+    scenario:"Your boss assigns you a major new project. Your plate is already full and you know something will break.",
+    responses:[
+      {label:"C", text:"You say yes without hesitation — and silently resent it for weeks."},
+      {label:"A", text:"I want to do this well. Can we look at my current priorities so we decide together what shifts?"},
+      {label:"P", text:"I already have too much. This is not a fair distribution of work."}
+    ]
+  },
+  {
+    section:"professional",
+    scenario:"A colleague publicly challenges your approach in front of leadership during a meeting.",
+    responses:[
+      {label:"P", text:"I have more experience with this. My approach is the correct one here."},
+      {label:"A", text:"Interesting perspective. Can you walk me through your reasoning? There may be something worth combining."},
+      {label:"C", text:"Fine. If nobody agrees with me, I will just stop sharing ideas altogether."}
+    ]
+  },
+  {
+    section:"professional",
+    scenario:"A junior team member makes a costly mistake that affects a client deliverable.",
+    responses:[
+      {label:"A", text:"Let us look at what went wrong and build a process so this does not happen again. What did you learn?"},
+      {label:"C", text:"You knew you should have done it yourself. You take it over and say very little."},
+      {label:"P", text:"I need you to be more careful. Errors like this are not acceptable at this level."}
+    ]
+  },
+  {
+    section:"professional",
+    scenario:"Your boss directly asks your opinion on a strategic decision you privately think is wrong.",
+    responses:[
+      {label:"P", text:"Frankly, I think this is a poor decision. Here is exactly why."},
+      {label:"C", text:"It sounds great. Whatever you decide. (You say nothing and complain to colleagues later.)"},
+      {label:"A", text:"I have some concerns I would like to share. Can I walk you through my thinking before we finalize?"}
+    ]
+  },
+  {
+    section:"professional",
+    scenario:"Two team members are in open conflict. The tension is starting to affect the whole team's output.",
+    responses:[
+      {label:"C", text:"You avoid it. You hope it will resolve on its own. It does not."},
+      {label:"P", text:"This stops today. I expect professionalism from both of you."},
+      {label:"A", text:"I will meet each of you separately to understand the issue, then bring you together to find a resolution."}
+    ]
+  },
+  {
+    section:"professional",
+    scenario:"The company announces a new policy you find counterproductive to the team's daily work.",
+    responses:[
+      {label:"A", text:"I want to understand the reasoning. Are there channels where I can share feedback or propose adjustments?"},
+      {label:"C", text:"Here we go again. Nobody in leadership ever listens to people on the ground."},
+      {label:"P", text:"This is a typical top-down decision by people who have no idea what actually happens here."}
+    ]
+  },
+  {
+    section:"professional",
+    scenario:"A colleague comes to you overwhelmed, close to burnout, and clearly struggling to keep up.",
+    responses:[
+      {label:"P", text:"You need to manage your time better. Have you tried strict prioritization?"},
+      {label:"C", text:"You feel terrible. You take on some of their tasks even though you are also overloaded."},
+      {label:"A", text:"I can see you are carrying a lot. What is the heaviest thing right now, and what would help most?"}
+    ]
+  }
+];
+
+const PROFILES = {
+  P:{
+    name:"Parent", icon:"◈",
+    colorClass:"col-p", bgClass:"bg-p", fillClass:"fill-p",
+    detail:"Your dominant pattern leans toward the Parent ego state. In this mode, you tend to advise, correct, rescue, or judge before fully listening. At its best this brings structure and care. At its edge, it can stifle others and close off real exchange. The growth path: pause before directing. Let the other person arrive at their own answer."
+  },
+  A:{
+    name:"Adult", icon:"◉",
+    colorClass:"col-a", bgClass:"bg-a", fillClass:"fill-a",
+    detail:"Your dominant pattern is the Adult ego state — the most generative mode in Transactional Analysis. You tend to respond to what is actually happening, not to old recordings from the past. You ask before assuming, and you create space for real dialogue. The growth edge: make sure your Adult does not become cold or detached. Warmth matters too."
+  },
+  C:{
+    name:"Child", icon:"◎",
+    colorClass:"col-c", bgClass:"bg-c", fillClass:"fill-c",
+    detail:"Your dominant pattern leans toward the Child ego state. In this mode, responses are driven more by feeling than by the present reality — sometimes withdrawing, sometimes erupting, sometimes saying yes when you mean no. This is not weakness; it is a signal of unmet emotional data. The growth path: notice the feeling, name it, then choose your response."
+  }
+};
+
+// ── State ──
+let current = 0;
+let answers = [];
+let selectedLabel = null;
+let shuffled = [];
+
+function shuffleArr(arr){ return [...arr].sort(()=>Math.random()-.5); }
+
+function startQuiz(){
+  current = 0; answers = []; selectedLabel = null;
+  shuffled = QUESTIONS.map(q=>({...q, responses: shuffleArr(q.responses)}));
+  showScreen('quiz');
+  renderQuestion();
+}
+
+function resetQuiz(){ showScreen('intro'); }
+
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function renderQuestion(){
+  const q = shuffled[current];
+  const total = QUESTIONS.length;
+  const pct = (current/total)*100;
+
+  document.getElementById('sectionTag').textContent =
+    q.section === 'personal' ? '🤝 Personal — Partner' : '💼 Professional — Work';
+  document.getElementById('counterLabel').textContent = (current+1)+' / '+total;
+  document.getElementById('progressFill').style.width = pct+'%';
+  document.getElementById('scenarioText').textContent = q.scenario;
+
+  const container = document.getElementById('optionsContainer');
+  container.innerHTML = '';
+  const letters = ['A','B','C'];
+  q.responses.forEach((r,i)=>{
+    const btn = document.createElement('button');
+    btn.className = 'option';
+    btn.innerHTML = `<span class="option-letter">${letters[i]}</span><span class="option-text">${r.text}</span>`;
+    btn.onclick = ()=> selectOption(btn, r.label);
+    container.appendChild(btn);
+  });
+
+  const nextBtn = document.getElementById('nextBtn');
+  nextBtn.disabled = true;
+  nextBtn.textContent = (current+1 === total) ? 'See My Results →' : 'Next →';
+  selectedLabel = null;
+}
+
+function selectOption(btn, label){
+  document.querySelectorAll('.option').forEach(b=>b.classList.remove('selected'));
+  btn.classList.add('selected');
+  selectedLabel = label;
+  document.getElementById('nextBtn').disabled = false;
+}
+
+function handleNext(){
+  if(!selectedLabel) return;
+  const q = shuffled[current];
+  answers.push({section: q.section, label: selectedLabel});
+  current++;
+  if(current < shuffled.length){
+    renderQuestion();
+  } else {
+    showResults();
+  }
+}
+
+function tally(section){
+  const list = section ? answers.filter(a=>a.section===section) : answers;
+  const c={P:0,A:0,C:0};
+  list.forEach(a=>c[a.label]++);
+  return c;
+}
+
+function dominant(c){ return Object.entries(c).sort((a,b)=>b[1]-a[1])[0][0]; }
+
+function makeBars(counts, total, containerId){
+  const el = document.getElementById(containerId);
+  el.innerHTML='';
+  ['P','A','C'].forEach(k=>{
+    const pct = Math.round((counts[k]/total)*100);
+    el.innerHTML+=`
+      <div class="bar-row">
+        <span class="bar-lbl ${PROFILES[k].colorClass}">${k}</span>
+        <div class="bar-track">
+          <div class="bar-fill ${PROFILES[k].fillClass}" style="width:${pct}%"></div>
+        </div>
+        <span class="bar-num">${counts[k]}/${total}</span>
+      </div>`;
+  });
+}
+
+function showResults(){
+  const overall   = tally(null);
+  const personal  = tally('personal');
+  const pro       = tally('professional');
+  const domOv     = dominant(overall);
+  const domPer    = dominant(personal);
+  const domPro    = dominant(pro);
+
+  // Overall card
+  const oCard = document.getElementById('overallCard');
+  oCard.className = `result-card ${PROFILES[domOv].bgClass}`;
+  document.getElementById('overallBig').className  = `result-big ${PROFILES[domOv].colorClass}`;
+  document.getElementById('overallBig').textContent = `${PROFILES[domOv].icon} ${PROFILES[domOv].name}`;
+  document.getElementById('overallDetail').textContent = PROFILES[domOv].detail;
+  makeBars(overall, 20, 'overallBars');
+
+  // Personal split
+  const pCard = document.getElementById('personalCard');
+  pCard.className = `split-card ${PROFILES[domPer].bgClass}`;
+  document.getElementById('personalBig').className  = `split-big ${PROFILES[domPer].colorClass}`;
+  document.getElementById('personalBig').textContent = `${PROFILES[domPer].icon} ${PROFILES[domPer].name}`;
+  makeBars(personal, 10, 'personalBars');
+
+  // Pro split
+  const rCard = document.getElementById('proCard');
+  rCard.className = `split-card ${PROFILES[domPro].bgClass}`;
+  document.getElementById('proBig').className  = `split-big ${PROFILES[domPro].colorClass}`;
+  document.getElementById('proBig').textContent = `${PROFILES[domPro].icon} ${PROFILES[domPro].name}`;
+  makeBars(pro, 10, 'proBars');
+
+  showScreen('results');
+}
+</script>
+</body>
+</html>
